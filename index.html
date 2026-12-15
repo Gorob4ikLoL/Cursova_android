@@ -3,75 +3,75 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Бібліотека фільмів</title>
+    <title>Movie Library</title>
+    <link rel="stylesheet" href="./src/styles.css" />
   </head>
-  <body>
+  <body class="dark-theme">
     <div id="app">
-      
+      <!-- Головне меню / шапка -->
       <header class="topbar">
-        <div class="search-wrap">
-          <input
-            id="search-input"
-            type="search"
-            placeholder="Назва, жанр або актор..."
-            aria-label="Пошук фільмів"
-          />
-          <button id="clear-search-btn" class="icon-btn hidden" title="Очистити">✕</button>
-        </div>
-        <button id="menu-toggle-btn" class="menu-btn" aria-label="Меню">
-          <span></span>
-          <span></span>
-          <span></span>
+        <button id="menuToggleBtn" class="icon-btn" type="button" aria-label="Відкрити меню">
+          ☰
+        </button>
+        <h1 class="app-title">Movie Library</h1>
+        <button id="watchlistBtn" class="pill-btn" type="button">
+          Список (<span id="watchlistCount">0</span>)
         </button>
       </header>
 
-      <aside id="side-drawer" class="drawer hidden">
-        <div class="drawer-header">
-          <h2>Навігація</h2>
-          <button id="close-drawer-btn" class="icon-btn">✕</button>
+      <!-- Панель пошуку в головному меню -->
+      <section class="search-bar">
+        <input
+          id="searchInput"
+          type="search"
+          placeholder="Пошук фільмів..."
+          autocomplete="off"
+        />
+        <button id="clearSearchBtn" class="ghost-btn" type="button">Очистити</button>
+      </section>
+
+      <!-- Схована бокова навігація (БЕЗ пошуку) -->
+      <aside id="navDrawer" class="nav-drawer" aria-hidden="true">
+        <div class="nav-drawer-header">
+          <span>Навігація</span>
+          <button id="closeDrawerBtn" class="icon-btn" type="button" aria-label="Закрити меню">
+            ✕
+          </button>
         </div>
-        <nav class="drawer-nav">
-          <button class="nav-item active" data-view="discover">
-            Рекомендовані фільми
-          </button>
-          <button class="nav-item" data-view="watchlist">
-            До перегляду <span id="watchlist-badge" class="badge">0</span>
-          </button>
+        <nav class="nav-list">
+          <button class="nav-item active" data-section="popular" type="button">Популярні</button>
+          <button class="nav-item" data-section="top_rated" type="button">Найкращі</button>
+          <button class="nav-item" data-section="upcoming" type="button">Скоро в прокаті</button>
+          <button class="nav-item" data-section="watchlist" type="button">Мій список</button>
         </nav>
-        <div class="drawer-filters">
-          <label for="genre-select">Жанр</label>
-          <select id="genre-select">
-            <option value="">Усі жанри</option>
-            <option value="Драма">Драма</option>
-            <option value="Фантастика">Фантастика</option>
-            <option value="Трилер">Трилер</option>
-            <option value="Комедія">Комедія</option>
-            <option value="Пригоди">Пригоди</option>
-          </select>
-
-          <label for="actor-input">Актор</label>
-          <input id="actor-input" type="text" placeholder="Наприклад, Том Гарді" />
-        </div>
       </aside>
-      <div id="drawer-backdrop" class="backdrop hidden"></div>
+      <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
 
-      <main id="scroll-container" class="content">
-        <div class="section-head">
-          <h1 id="section-title">Можуть сподобатися</h1>
-          <span id="results-count" class="muted"></span>
+      <!-- Основний контент -->
+      <main class="main-content">
+        <div class="section-header">
+          <h2 id="sectionTitle">Популярні фільми</h2>
+          <span id="resultsCount" class="results-count"></span>
         </div>
 
-        <div id="movies-list" class="movies-list"></div>
+        <div id="moviesGrid" class="movies-grid"></div>
+
+        <!-- Тригер для endless scroll і кнопка «Показати ще» -->
+        <div id="loadMoreContainer" class="load-more-container">
+          <button id="loadMoreBtn" class="load-more-btn" type="button">Показати ще</button>
+          <div id="scrollSentinel" class="scroll-sentinel" aria-hidden="true"></div>
+        </div>
       </main>
 
-      <div id="movie-modal" class="modal hidden" role="dialog" aria-modal="true">
+      <!-- Модальне вікно деталей фільму -->
+      <div id="movieModal" class="modal" hidden>
         <div class="modal-card">
-          <button id="close-modal-btn" class="modal-close">✕</button>
-          <div id="modal-body"></div>
+          <button id="closeModalBtn" class="icon-btn modal-close" type="button">✕</button>
+          <div id="modalBody"></div>
         </div>
       </div>
     </div>
 
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="./src/main.js"></script>
   </body>
 </html>
