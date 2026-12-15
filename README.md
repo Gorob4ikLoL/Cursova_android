@@ -49,6 +49,7 @@ movie-library-app/
 ```
 
 ## Запуск проекту:
+```text
 git clone [https://github.com/](https://github.com/)<username>/movie-library-app.git
 cd movie-library-app
 npm install
@@ -58,7 +59,7 @@ npm run dev
 npm run build
 npx cap sync android
 npx cap open android
-
+```
 ## Скріншоти застосунку
 <img width="1080" height="2424" alt="Screenshot_20261215_220520" src="https://github.com/user-attachments/assets/8929d0dc-7b31-4bdd-a239-6b0ac0c0fbb5" />
 <img width="1080" height="2424" alt="Screenshot_20261215_220544" src="https://github.com/user-attachments/assets/87fc993e-fe11-4e0a-bab1-d10db6086fd6" />
