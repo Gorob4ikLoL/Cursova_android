@@ -1,13 +1,77 @@
 <!doctype html>
-<html lang="en">
+<html lang="uk">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>movie-library-app</title>
+    <title>Бібліотека фільмів</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      
+      <header class="topbar">
+        <div class="search-wrap">
+          <input
+            id="search-input"
+            type="search"
+            placeholder="Назва, жанр або актор..."
+            aria-label="Пошук фільмів"
+          />
+          <button id="clear-search-btn" class="icon-btn hidden" title="Очистити">✕</button>
+        </div>
+        <button id="menu-toggle-btn" class="menu-btn" aria-label="Меню">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+      </header>
+
+      <aside id="side-drawer" class="drawer hidden">
+        <div class="drawer-header">
+          <h2>Навігація</h2>
+          <button id="close-drawer-btn" class="icon-btn">✕</button>
+        </div>
+        <nav class="drawer-nav">
+          <button class="nav-item active" data-view="discover">
+            Рекомендовані фільми
+          </button>
+          <button class="nav-item" data-view="watchlist">
+            До перегляду <span id="watchlist-badge" class="badge">0</span>
+          </button>
+        </nav>
+        <div class="drawer-filters">
+          <label for="genre-select">Жанр</label>
+          <select id="genre-select">
+            <option value="">Усі жанри</option>
+            <option value="Драма">Драма</option>
+            <option value="Фантастика">Фантастика</option>
+            <option value="Трилер">Трилер</option>
+            <option value="Комедія">Комедія</option>
+            <option value="Пригоди">Пригоди</option>
+          </select>
+
+          <label for="actor-input">Актор</label>
+          <input id="actor-input" type="text" placeholder="Наприклад, Том Гарді" />
+        </div>
+      </aside>
+      <div id="drawer-backdrop" class="backdrop hidden"></div>
+
+      <main id="scroll-container" class="content">
+        <div class="section-head">
+          <h1 id="section-title">Можуть сподобатися</h1>
+          <span id="results-count" class="muted"></span>
+        </div>
+
+        <div id="movies-list" class="movies-list"></div>
+      </main>
+
+      <div id="movie-modal" class="modal hidden" role="dialog" aria-modal="true">
+        <div class="modal-card">
+          <button id="close-modal-btn" class="modal-close">✕</button>
+          <div id="modal-body"></div>
+        </div>
+      </div>
+    </div>
+
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
