@@ -1,237 +1,348 @@
-import './styles.css';
-import { LocalNotifications } from '@capacitor/local-notifications';
-import { fetchRecommendedMovies, getMovieDetails } from './api.js';
-import { loadWatchlist, saveWatchlist } from './storage.js';
+import { Preferences } from "@capacitor/preferences";
+import { LocalNotifications } from "@capacitor/local-notifications";
+import { fetchMovies, getPosterUrl } from "./api.js";
+
+const WATCHLIST_KEY = "movie_watchlist_v1";
 
 const state = {
+  section: "popular",
+  query: "",
+  page: 1,
+  totalPages: 1,
   movies: [],
   watchlist: [],
-  currentView: 'discover', // 'discover' | 'watchlist'
-  searchQuery: '',
-  genre: '',
-  actorQuery: '',
+  isLoading: false
 };
 
-const searchInput = document.getElementById('search-input');
-const clearSearchBtn = document.getElementById('clear-search-btn');
-const menuToggleBtn = document.getElementById('menu-toggle-btn');
-const closeDrawerBtn = document.getElementById('close-drawer-btn');
-const sideDrawer = document.getElementById('side-drawer');
-const drawerBackdrop = document.getElementById('drawer-backdrop');
-const genreSelect = document.getElementById('genre-select');
-const actorInput = document.getElementById('actor-input');
-const moviesListEl = document.getElementById('movies-list');
-const sectionTitleEl = document.getElementById('section-title');
-const resultsCountEl = document.getElementById('results-count');
-const watchlistBadgeEl = document.getElementById('watchlist-badge');
-const modalEl = document.getElementById('movie-modal');
-const modalBodyEl = document.getElementById('modal-body');
-const closeModalBtn = document.getElementById('close-modal-btn');
+// Елементи DOM
+const menuToggleBtn = document.getElementById("menuToggleBtn");
+const closeDrawerBtn = document.getElementById("closeDrawerBtn");
+const navDrawer = document.getElementById("navDrawer");
+const drawerBackdrop = document.getElementById("drawerBackdrop");
+const navItems = Array.from(document.querySelectorAll(".nav-item"));
 
-function openDrawer() {
-  sideDrawer.classList.remove('hidden');
-  drawerBackdrop.classList.remove('hidden');
-}
+const searchInput = document.getElementById("searchInput");
+const clearSearchBtn = document.getElementById("clearSearchBtn");
+const watchlistBtn = document.getElementById("watchlistBtn");
+const watchlistCountEl = document.getElementById("watchlistCount");
 
-function closeDrawer() {
-  sideDrawer.classList.add('hidden');
-  drawerBackdrop.classList.add('hidden');
-}
+const sectionTitleEl = document.getElementById("sectionTitle");
+const resultsCountEl = document.getElementById("resultsCount");
+const moviesGridEl = document.getElementById("moviesGrid");
+const loadMoreBtn = document.getElementById("loadMoreBtn");
+const scrollSentinelEl = document.getElementById("scrollSentinel");
 
-function getFilteredMovies() {
-  const source = state.currentView === 'watchlist' ? state.watchlist : state.movies;
-  const q = state.searchQuery.trim().toLowerCase();
-  const g = state.genre.trim().toLowerCase();
-  const a = state.actorQuery.trim().toLowerCase();
+const movieModal = document.getElementById("movieModal");
+const closeModalBtn = document.getElementById("closeModalBtn");
+const modalBodyEl = document.getElementById("modalBody");
 
-  return source.filter((movie) => {
-    const titleMatch = !q || (movie.title || '').toLowerCase().includes(q);
-    const genreMatch =
-      !g ||
-      (movie.genres || []).some((item) => item.toLowerCase().includes(g)) ||
-      (movie.title || '').toLowerCase().includes(q);
-    const actorMatch =
-      !a || (movie.actors || []).some((item) => item.toLowerCase().includes(a));
+const SECTION_TITLES = {
+  popular: "Популярні фільми",
+  top_rated: "Найкращі фільми",
+  upcoming: "Скоро в прокаті",
+  watchlist: "Мій список"
+};
 
-    const searchInAny =
-      !q ||
-      (movie.title || '').toLowerCase().includes(q) ||
-      (movie.genres || []).some((item) => item.toLowerCase().includes(q)) ||
-      (movie.actors || []).some((item) => item.toLowerCase().includes(q));
-
-    return searchInAny && (titleMatch || genreMatch || actorMatch) && genreMatch && actorMatch;
-  });
-}
-
-function renderList() {
-  const items = getFilteredMovies();
-
-  sectionTitleEl.textContent =
-    state.currentView === 'watchlist' ? 'До перегляду' : 'Можуть сподобатися';
-  resultsCountEl.textContent = `${items.length}`;
-  watchlistBadgeEl.textContent = `${state.watchlist.length}`;
-
-  if (items.length === 0) {
-    moviesListEl.innerHTML = `<p class="muted">Нічого не знайдено.</p>`;
-    return;
+async function loadWatchlist() {
+  try {
+    const { value } = await Preferences.get({ key: WATCHLIST_KEY });
+    state.watchlist = value ? JSON.parse(value) : [];
+  } catch (e) {
+    console.error("Помилка читання Preferences:", e);
+    state.watchlist = [];
   }
-
-  moviesListEl.innerHTML = items
-    .map(
-      (movie) => `
-      <article class="movie-card" data-id="${movie.id}">
-        <img
-          class="movie-poster"
-          src="${movie.poster || ''}"
-          alt="${movie.title}"
-          onerror="this.style.visibility='hidden'"
-        />
-        <div class="movie-info">
-          <div>
-            <div class="movie-title-row">
-              <h3 class="movie-title">${movie.title}</h3>
-              <span class="movie-rating">★ ${movie.rating || '—'}</span>
-            </div>
-            <p class="movie-meta">
-              ${movie.year || '—'}${(movie.genres || []).length ? ` · ${movie.genres.join(', ')}` : ''}
-            </p>
-          </div>
-          <p class="movie-actors">
-            ${(movie.actors || []).length ? `Актори: ${movie.actors.join(', ')}` : ''}
-          </p>
-        </div>
-      </article>
-    `
-    )
-    .join('');
-
-  moviesListEl.querySelectorAll('.movie-card').forEach((card) => {
-    card.addEventListener('click', () => {
-      const id = Number(card.dataset.id);
-      const found =
-        state.movies.find((m) => m.id === id) ||
-        state.watchlist.find((m) => m.id === id);
-      if (found) openMovieModal(found);
-    });
-  });
+  updateWatchlistBadge();
 }
 
-async function scheduleMovieReminder(movie) {
+async function saveWatchlist() {
+  try {
+    await Preferences.set({
+      key: WATCHLIST_KEY,
+      value: JSON.stringify(state.watchlist)
+    });
+  } catch (e) {
+    console.error("Помилка запису Preferences:", e);
+  }
+  updateWatchlistBadge();
+}
+
+function updateWatchlistBadge() {
+  watchlistCountEl.textContent = String(state.watchlist.length);
+}
+
+function isInWatchlist(movieId) {
+  return state.watchlist.some((item) => item.id === movieId);
+}
+
+async function toggleWatchlist(movie) {
+  const exists = isInWatchlist(movie.id);
+  if (exists) {
+    state.watchlist = state.watchlist.filter((item) => item.id !== movie.id);
+  } else {
+    state.watchlist.push(movie);
+    await sendAddedNotification(movie.title);
+  }
+  await saveWatchlist();
+
+  if (state.section === "watchlist") {
+    renderMovies(state.watchlist, false);
+  }
+}
+
+async function sendAddedNotification(movieTitle) {
   try {
     const perm = await LocalNotifications.checkPermissions();
-    if (perm.display !== 'granted') {
+    if (perm.display !== "granted") {
       const req = await LocalNotifications.requestPermissions();
-      if (req.display !== 'granted') return;
+      if (req.display !== "granted") return;
     }
 
     await LocalNotifications.schedule({
       notifications: [
         {
-          id: Math.floor(Math.random() * 100000),
-          title: 'Не забудьте переглянути фільм',
-          body: `«${movie.title}» чекає у вашому списку бажаного.`,
-          schedule: { at: new Date(Date.now() + 10_000) },
-        },
-      ],
+          id: Math.floor(Math.random() * 1000000),
+          title: "Movie Library",
+          body: `Додано до списку: «${movieTitle}»`,
+          schedule: { at: new Date(Date.now() + 500) }
+        }
+      ]
     });
-  } catch {
-    // У веб-середовищі сповіщення можуть бути недоступні
+  } catch (e) {
+    console.warn("Сповіщення недоступні на цьому пристрої:", e);
   }
 }
 
-async function openMovieModal(movie) {
-  const fullMovie = await getMovieDetails(movie);
-  const inWatchlist = state.watchlist.some((item) => item.id === fullMovie.id);
+function openDrawer() {
+  navDrawer.classList.add("open");
+  navDrawer.setAttribute("aria-hidden", "false");
+  drawerBackdrop.hidden = false;
+}
 
-  modalBodyEl.innerHTML = `
-    <div class="detail-top">
+function closeDrawer() {
+  navDrawer.classList.remove("open");
+  navDrawer.setAttribute("aria-hidden", "true");
+  drawerBackdrop.hidden = true;
+}
+
+// --- Рендер списку фільмів ---
+function renderMovies(list, append = false) {
+  if (!append) {
+    moviesGridEl.innerHTML = "";
+  }
+
+  if (!list.length && !append) {
+    moviesGridEl.innerHTML = `<p style="color: var(--text-muted);">Фільмів не знайдено.</p>`;
+    resultsCountEl.textContent = "0";
+    updateLoadMoreUi();
+    return;
+  }
+
+  const fragment = document.createDocumentFragment();
+  list.forEach((movie) => {
+    const card = document.createElement("article");
+    card.className = "movie-card";
+    card.innerHTML = `
       <img
-        class="detail-poster"
-        src="${fullMovie.poster || ''}"
-        alt="${fullMovie.title}"
-        onerror="this.style.visibility='hidden'"
+        class="movie-poster"
+        src="${getPosterUrl(movie.poster_path)}"
+        alt="${escapeHtml(movie.title)}"
+        loading="lazy"
       />
-      <div>
-        <h2>${fullMovie.title}</h2>
-        <p class="movie-meta">Рік: ${fullMovie.year || '—'} · Рейтинг: ★ ${fullMovie.rating || '—'}</p>
-        <p class="movie-meta">Жанри: ${(fullMovie.genres || []).join(', ') || '—'}</p>
-        <p class="movie-meta">Актори: ${(fullMovie.actors || []).join(', ') || '—'}</p>
+      <div class="movie-info">
+        <h3 class="movie-title">${escapeHtml(movie.title)}</h3>
+        <div class="movie-meta">
+          <span>${(movie.release_date || "").slice(0, 4) || "—"}</span>
+          <span class="movie-rating">★ ${Number(movie.vote_average || 0).toFixed(1)}</span>
+        </div>
       </div>
+    `;
+    card.addEventListener("click", () => openMovieModal(movie));
+    fragment.appendChild(card);
+  });
+
+  moviesGridEl.appendChild(fragment);
+  resultsCountEl.textContent = `${state.movies.length} шт.`;
+  updateLoadMoreUi();
+}
+
+function updateLoadMoreUi() {
+  if (state.section === "watchlist") {
+    loadMoreBtn.hidden = true;
+    scrollSentinelEl.hidden = true;
+    return;
+  }
+
+  scrollSentinelEl.hidden = false;
+  const hasMore = state.page < state.totalPages;
+  loadMoreBtn.hidden = !hasMore && state.movies.length > 0;
+  loadMoreBtn.disabled = state.isLoading || !hasMore;
+  loadMoreBtn.textContent = state.isLoading
+    ? "Завантаження..."
+    : hasMore
+      ? "Показати ще"
+      : "Усі доступні фільми завантажено";
+}
+
+async function loadCatalog({ reset = false } = {}) {
+  if (state.isLoading) return;
+
+  if (state.section === "watchlist") {
+    state.movies = [...state.watchlist];
+    state.page = 1;
+    state.totalPages = 1;
+    sectionTitleEl.textContent = state.query.trim()
+      ? `Мій список: «${state.query.trim()}»`
+      : SECTION_TITLES.watchlist;
+
+    const filtered = state.query.trim()
+      ? state.movies.filter((m) => m.title.toLowerCase().includes(state.query.trim().toLowerCase()))
+      : state.movies;
+
+    renderMovies(filtered, false);
+    return;
+  }
+
+  if (reset) {
+    state.page = 1;
+    state.totalPages = 1;
+    state.movies = [];
+    renderMovies([], false);
+  } else if (state.page >= state.totalPages) {
+    updateLoadMoreUi();
+    return;
+  } else {
+    state.page += 1;
+  }
+
+  state.isLoading = true;
+  updateLoadMoreUi();
+
+  sectionTitleEl.textContent = state.query.trim()
+    ? `Пошук: «${state.query.trim()}»`
+    : SECTION_TITLES[state.section] || "Каталог";
+
+  try {
+    const data = await fetchMovies({
+      section: state.section,
+      query: state.query,
+      page: state.page
+    });
+
+    const newResults = Array.isArray(data.results) ? data.results : [];
+    state.totalPages = data.total_pages || 1;
+    state.movies = reset ? newResults : [...state.movies, ...newResults];
+
+    renderMovies(newResults, !reset);
+  } catch (error) {
+    console.error("Помилка завантаження каталогу:", error);
+  } finally {
+    state.isLoading = false;
+    updateLoadMoreUi();
+  }
+}
+
+// --- Модальне вікно ---
+function openMovieModal(movie) {
+  const inList = isInWatchlist(movie.id);
+  modalBodyEl.innerHTML = `
+    <img class="modal-poster" src="${getPosterUrl(movie.poster_path)}" alt="${escapeHtml(movie.title)}" />
+    <h2 style="margin: 0 0 8px;">${escapeHtml(movie.title)}</h2>
+    <p style="margin: 0 0 12px; color: var(--text-muted);">
+      Рік: ${(movie.release_date || "—").slice(0, 4)} • Рейтинг: ★ ${Number(movie.vote_average || 0).toFixed(1)}
+    </p>
+    <p style="margin: 0; line-height: 1.5;">${escapeHtml(movie.overview || "Опис відсутній.")}</p>
+    <div class="modal-actions">
+      <button id="toggleWatchlistModalBtn" class="load-more-btn" type="button">
+        ${inList ? "Прибрати зі списку" : "Додати до списку"}
+      </button>
     </div>
-    <p class="detail-overview">${fullMovie.overview}</p>
-    <button id="toggle-watchlist-btn" class="btn btn-primary">
-      ${inWatchlist ? 'Прибрати зі списку «До перегляду»' : '+ Додати до списку «До перегляду»'}
-    </button>
-    <button id="remind-btn" class="btn btn-secondary">
-      Нагадати через 10 сек (сповіщення)
-    </button>
   `;
+  movieModal.hidden = false;
 
-  modalEl.classList.remove('hidden');
-
-  document.getElementById('toggle-watchlist-btn').addEventListener('click', async () => {
-    const exists = state.watchlist.some((item) => item.id === fullMovie.id);
-    state.watchlist = exists
-      ? state.watchlist.filter((item) => item.id !== fullMovie.id)
-      : [...state.watchlist, fullMovie];
-
-    await saveWatchlist(state.watchlist);
-    renderList();
-    modalEl.classList.add('hidden');
-  });
-
-  document.getElementById('remind-btn').addEventListener('click', async () => {
-    await scheduleMovieReminder(fullMovie);
+  document.getElementById("toggleWatchlistModalBtn").addEventListener("click", async () => {
+    await toggleWatchlist(movie);
+    openMovieModal(movie);
   });
 }
 
-// Події інтерфейсу
-searchInput.addEventListener('input', (e) => {
-  state.searchQuery = e.target.value;
-  clearSearchBtn.classList.toggle('hidden', !state.searchQuery);
-  renderList();
-});
+function closeMovieModal() {
+  movieModal.hidden = true;
+}
 
-clearSearchBtn.addEventListener('click', () => {
-  searchInput.value = '';
-  state.searchQuery = '';
-  clearSearchBtn.classList.add('hidden');
-  renderList();
-});
+function escapeHtml(text) {
+  return String(text)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
 
-menuToggleBtn.addEventListener('click', openDrawer);
-closeDrawerBtn.addEventListener('click', closeDrawer);
-drawerBackdrop.addEventListener('click', closeDrawer);
+// --- Події та endless scroll ---
+menuToggleBtn.addEventListener("click", openDrawer);
+closeDrawerBtn.addEventListener("click", closeDrawer);
+drawerBackdrop.addEventListener("click", closeDrawer);
 
-document.querySelectorAll('.nav-item').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.nav-item').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
-    state.currentView = btn.dataset.view;
+navItems.forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    navItems.forEach((el) => el.classList.remove("active"));
+    btn.classList.add("active");
+    state.section = btn.dataset.section || "popular";
     closeDrawer();
-    renderList();
+    await loadCatalog({ reset: true });
   });
 });
 
-genreSelect.addEventListener('change', (e) => {
-  state.genre = e.target.value;
-  renderList();
+watchlistBtn.addEventListener("click", async () => {
+  navItems.forEach((el) => el.classList.toggle("active", el.dataset.section === "watchlist"));
+  state.section = "watchlist";
+  await loadCatalog({ reset: true });
 });
 
-actorInput.addEventListener('input', (e) => {
-  state.actorQuery = e.target.value;
-  renderList();
+let searchTimer = null;
+searchInput.addEventListener("input", () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(async () => {
+    state.query = searchInput.value;
+    await loadCatalog({ reset: true });
+  }, 300);
 });
 
-closeModalBtn.addEventListener('click', () => modalEl.classList.add('hidden'));
-modalEl.addEventListener('click', (e) => {
-  if (e.target === modalEl) modalEl.classList.add('hidden');
+clearSearchBtn.addEventListener("click", async () => {
+  searchInput.value = "";
+  state.query = "";
+  await loadCatalog({ reset: true });
 });
 
-async function init() {
-  state.watchlist = await loadWatchlist();
-  state.movies = await fetchRecommendedMovies();
-  renderList();
-}
+loadMoreBtn.addEventListener("click", async () => {
+  await loadCatalog({ reset: false });
+});
 
-init();
+closeModalBtn.addEventListener("click", closeMovieModal);
+movieModal.addEventListener("click", (e) => {
+  if (e.target === movieModal) closeMovieModal();
+});
+
+// Автодовантаження при прокрутці до низу списку (endless scroll)
+const observer = new IntersectionObserver(
+  async (entries) => {
+    const entry = entries[0];
+    if (
+      entry &&
+      entry.isIntersecting &&
+      !state.isLoading &&
+      state.section !== "watchlist" &&
+      state.page < state.totalPages
+    ) {
+      await loadCatalog({ reset: false });
+    }
+  },
+  { rootMargin: "120px" }
+);
+
+observer.observe(scrollSentinelEl);
+
+// Старт
+(async function init() {
+  await loadWatchlist();
+  await loadCatalog({ reset: true });
+})();

@@ -1,119 +1,81 @@
-// За бажанням встав сюди свій ключ v3 з https://developer.themoviedb.org/
-const TMDB_API_KEY = 'd8bbe4c682600b2b8971b9a467f05851';
-const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
-const TMDB_IMG_URL = 'https://image.tmdb.org/t/p/w342';
+const TMDB_API_KEY = "d8bbe4c682600b2b8971b9a467f05851"; 
+const TMDB_BASE_URL = "https://api.themoviedb.org/3";
+const IMG_BASE_URL = "https://image.tmdb.org/t/p/w500";
 
-const FALLBACK_MOVIES = [
-  {
-    id: 101,
-    title: 'Початок',
-    year: 2010,
-    rating: 8.8,
-    genres: ['Фантастика', 'Трилер'],
-    actors: ['Леонардо Ді Капріо', 'Том Гарді', 'Кілліан Мерфі'],
-    poster: 'https://image.tmdb.org/t/p/w342/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg',
-    overview:
-      'Злодій, який проникає у сни людей, отримує завдання впровадити ідею в підсвідомість цілі.',
-  },
-  {
-    id: 102,
-    title: 'Інтерстеллар',
-    year: 2014,
-    rating: 8.7,
-    genres: ['Фантастика', 'Драма', 'Пригоди'],
-    actors: ['Метью Макконахі', 'Енн Гетевей', 'Джессіка Честейн'],
-    poster: 'https://image.tmdb.org/t/p/w342/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg',
-    overview:
-      'Група дослідників вирушає крізь червоточину в космосі, щоб знайти новий дім для людства.',
-  },
-  {
-    id: 103,
-    title: 'Втеча з Шоушенка',
-    year: 1994,
-    rating: 9.3,
-    genres: ['Драма'],
-    actors: ['Тім Роббінс', 'Морган Фрімен'],
-    poster: 'https://image.tmdb.org/t/p/w342/9cqNxx0GxF0bflZmeSMuL5tnGzr.jpg',
-    overview:
-      'Історія багаторічної дружби ув’язнених і тихої надії, яка допомагає вистояти в найважчих умовах.',
-  },
-  {
-    id: 104,
-    title: 'Дюна: Частина друга',
-    year: 2024,
-    rating: 8.5,
-    widgets: true,
-    genres: ['Фантастика', 'Пригоди', 'Драма'],
-    actors: ['Тімоті Шаламе', 'Зендея', 'Ребекка Фергюсон'],
-    poster: 'https://image.tmdb.org/t/p/w342/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg',
-    overview:
-      'Пол Атрід об’єднується з фріменами пустельної планети Арракіс, щоб дати відсіч ворогам.',
-  },
-  {
-    id: 105,
-    title: 'Джентльмени',
-    year: 2019,
-    rating: 7.8,
-    genres: ['Комедія', 'Трилер'],
-    actors: ['Метью Макконахі', 'Чарлі Ганнем', 'Г’ю Ґрант'],
-    poster: 'https://image.tmdb.org/t/p/w342/jtrhOR6UyyFFKHuWJOwSWvHaoRI.jpg',
-    overview:
-      'Досвідчений бізнесмен вирішує продати свій прибутковий бізнес, що запускає ланцюг інтриг.',
-  },
-];
+const FALLBACK_MOVIES = Array.from({ length: 28 }, (_, index) => {
+  const num = index + 1;
+  const titles = [
+    "Інтерстеллар", "Початок", "Темний лицар", "Матриця", "Дюна",
+    "Бійцівський клуб", "Форрест Гамп", "Список Шиндлера", "Кримінальне чтиво", "Гладіатор",
+    "Престиж", "Острів проклятих", "Відступники", "Паразити", "Той, хто біжить по лезу 2049",
+    "Божевільний Макс: Дорога гніву", "Прибуття", "1917", "Оппенгеймер", "Аватар: Шлях води",
+    "Титанік", "Володар перснів: Братство персня", "Зоряні війни: Нова надія", "Термінатор 2", "Чужий",
+    "Сім", "Ігри розуму", "Хрещений батько"
+  ];
+  const title = titles[index] || `Фільм #${num}`;
+  return {
+    id: 1000 + num,
+    title,
+    release_date: `${2000 + (num % 25)}-05-${String((num % 28) + 1).padStart(2, "0")}`,
+    vote_average: Number((6.8 + ((num * 3) % 28) / 10).toFixed(1)),
+    overview: `Локальний опис фільму «${title}» (позиція #${num}) для демонстрації роботи каталогу, списку перегляду та сповіщень у режимі офлайн/фолбеку.`,
+    poster_path: null,
+    category: num % 3 === 0 ? "upcoming" : num % 2 === 0 ? "top_rated" : "popular"
+  };
+});
 
-const GENRE_MAP = {
-  28: 'Пригоди',
-  12: 'Пригоди',
-  35: 'Комедія',
-  18: 'Драма',
-  53: 'Трилер',
-  878: 'Фантастика',
-};
-
-export async function fetchRecommendedMovies() {
-  if (!TMDB_API_KEY) {
-    return FALLBACK_MOVIES;
+export function getPosterUrl(posterPath) {
+  if (!posterPath) {
+    return "https://via.placeholder.com/500x750/1f2636/9aa5b8?text=No+Poster";
   }
-
-  try {
-    const res = await fetch(
-      `${TMDB_BASE_URL}/movie/popular?api_key=${TMDB_API_KEY}&language=uk-UA&page=1`
-    );
-    if (!res.ok) throw new Error('TMDB error');
-    const data = await res.json();
-
-    const mapped = (data.results || []).slice(0, 20).map((m) => ({
-      id: m.id,
-      title: m.title || m.original_title,
-      year: (m.release_date || '').slice(0, 4) || '—',
-      rating: m.vote_average ? Number(m.vote_average.toFixed(1)) : 0,
-      genres: (m.genre_ids || []).map((id) => GENRE_MAP[id]).filter(Boolean),
-      actors: [],
-      poster: m.poster_path ? `${TMDB_IMG_URL}${m.poster_path}` : '',
-      overview: m.overview || 'Опис відсутній.',
-    }));
-
-    return mapped.length ? mapped : FALLBACK_MOVIES;
-  } catch {
-    return FALLBACK_MOVIES;
-  }
+  if (posterPath.startsWith("http")) return posterPath;
+  return `${IMG_BASE_URL}${posterPath}`;
 }
 
-export async function getMovieDetails(movie) {
-  if (!TMDB_API_KEY || !movie.id || movie.actors?.length) {
-    return movie;
+function paginateFallback(items, page = 1, pageSize = 20) {
+  const start = (page - 1) * pageSize;
+  const slice = items.slice(start, start + pageSize);
+  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+  return {
+    results: slice,
+    page,
+    total_pages: totalPages,
+    total_results: items.length
+  };
+}
+
+export async function fetchMovies({ section = "popular", query = "", page = 1 } = {}) {
+  const trimmedQuery = query.trim();
+
+  // Якщо немає ключа TMDB — віддаємо локальний фолбек з пагінацією
+  if (!TMDB_API_KEY) {
+    let pool = FALLBACK_MOVIES;
+    if (trimmedQuery) {
+      const q = trimmedQuery.toLowerCase();
+      pool = pool.filter((m) => m.title.toLowerCase().includes(q));
+    } else if (section === "top_rated") {
+      pool = [...FALLBACK_MOVIES].sort((a, b) => b.vote_average - a.vote_average);
+    } else if (section === "upcoming") {
+      pool = FALLBACK_MOVIES.filter((m) => m.category === "upcoming").concat(FALLBACK_MOVIES);
+    }
+    return paginateFallback(pool, page, 20);
   }
 
   try {
-    const res = await fetch(
-      `${TMDB_BASE_URL}/movie/${movie.id}/credits?api_key=${TMDB_API_KEY}&language=uk-UA`
-    );
-    if (!res.ok) return movie;
-    const credits = await res.json();
-    const actors = (credits.cast || []).slice(0, 5).map((person) => person.name);
-    return { ...movie, actors };
-  } catch {
-    return movie;
+    const endpoint = trimmedQuery
+      ? `${TMDB_BASE_URL}/search/movie?api_key=${encodeURIComponent(TMDB_API_KEY)}&language=uk-UA&query=${encodeURIComponent(trimmedQuery)}&page=${page}`
+      : `${TMDB_BASE_URL}/movie/${section}?api_key=${encodeURIComponent(TMDB_API_KEY)}&language=uk-UA&page=${page}`;
+
+    const response = await fetch(endpoint);
+    if (!response.ok) {
+      throw new Error(`TMDB HTTP ${response.status}`);
+    }
+    return await response.json();
+  } catch (error) {
+    console.warn("TMDB недоступний, використовується фолбек:", error);
+    const pool = trimmedQuery
+      ? FALLBACK_MOVIES.filter((m) => m.title.toLowerCase().includes(trimmedQuery.toLowerCase()))
+      : FALLBACK_MOVIES;
+    return paginateFallback(pool, page, 20);
   }
 }
