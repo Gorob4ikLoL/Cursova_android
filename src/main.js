@@ -11,7 +11,10 @@ const state = {
   totalPages: 1,
   movies: [],
   watchlist: [],
-  isLoading: false
+  isLoading: false,
+  reminderCountdown: null,
+  reminderIntervalId: null,
+  activeReminderMovieId: null
 };
 
 // Елементи DOM
@@ -43,6 +46,7 @@ const SECTION_TITLES = {
   watchlist: "Мій список"
 };
 
+// --- Робота зі списком перегляду через Capacitor Preferences ---
 async function loadWatchlist() {
   try {
     const { value } = await Preferences.get({ key: WATCHLIST_KEY });
@@ -80,38 +84,97 @@ async function toggleWatchlist(movie) {
     state.watchlist = state.watchlist.filter((item) => item.id !== movie.id);
   } else {
     state.watchlist.push(movie);
-    await sendAddedNotification(movie.title);
   }
   await saveWatchlist();
 
   if (state.section === "watchlist") {
-    renderMovies(state.watchlist, false);
+    const filtered = state.query.trim()
+      ? state.watchlist.filter((m) =>
+          m.title.toLowerCase().includes(state.query.trim().toLowerCase())
+        )
+      : state.watchlist;
+    state.movies = [...state.watchlist];
+    renderMovies(filtered, false);
   }
 }
 
-async function sendAddedNotification(movieTitle) {
-  try {
-    const perm = await LocalNotifications.checkPermissions();
-    if (perm.display !== "granted") {
-      const req = await LocalNotifications.requestPermissions();
-      if (req.display !== "granted") return;
+// --- Локальне сповіщення-таймер на 10 секунд ---
+async function ensureNotificationPermission() {
+  const perm = await LocalNotifications.checkPermissions();
+  if (perm.display === "granted") return true;
+
+  const req = await LocalNotifications.requestPermissions();
+  return req.display === "granted";
+}
+
+function clearCountdownInterval() {
+  if (state.reminderIntervalId !== null) {
+    clearInterval(state.reminderIntervalId);
+    state.reminderIntervalId = null;
+  }
+}
+
+function startUiCountdown(movieId, seconds = 10, onTick = null) {
+  clearCountdownInterval();
+  state.activeReminderMovieId = movieId;
+  state.reminderCountdown = seconds;
+
+  if (typeof onTick === "function") {
+    onTick(state.reminderCountdown);
+  }
+
+  state.reminderIntervalId = setInterval(() => {
+    state.reminderCountdown -= 1;
+    if (typeof onTick === "function") {
+      onTick(Math.max(0, state.reminderCountdown));
     }
+
+    if (state.reminderCountdown <= 0) {
+      clearCountdownInterval();
+      state.reminderCountdown = null;
+      state.activeReminderMovieId = null;
+    }
+  }, 1000);
+}
+
+async function scheduleWatchReminder(movie, delaySeconds = 10, onCountdownTick = null) {
+  try {
+    const allowed = await ensureNotificationPermission();
+    if (!allowed) {
+      return { ok: false, message: "Дозвіл на сповіщення не надано." };
+    }
+
+    const triggerAt = new Date(Date.now() + delaySeconds * 1000);
+    // Унікальний числовий ID у межах 32-бітного int для Android LocalNotifications
+    const notificationId = Number(`${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 90 + 10)}`);
 
     await LocalNotifications.schedule({
       notifications: [
         {
-          id: Math.floor(Math.random() * 1000000),
-          title: "Movie Library",
-          body: `Додано до списку: «${movieTitle}»`,
-          schedule: { at: new Date(Date.now() + 500) }
+          id: notificationId,
+          title: "Час переглянути фільм!",
+          body: `Нагадування для «${movie.title}» (${delaySeconds} сек минуло)`,
+          schedule: { at: triggerAt, allowWhileIdle: true }
         }
       ]
     });
+
+    startUiCountdown(movie.id, delaySeconds, onCountdownTick);
+
+    return {
+      ok: true,
+      message: `Таймер запущено: сповіщення прийде через ${delaySeconds} сек.`
+    };
   } catch (e) {
-    console.warn("Сповіщення недоступні на цьому пристрої:", e);
+    console.error("Помилка планування LocalNotifications:", e);
+    return {
+      ok: false,
+      message: "Не вдалося запланувати сповіщення на пристрої."
+    };
   }
 }
 
+// --- Бокова навігація (без пошуку) ---
 function openDrawer() {
   navDrawer.classList.add("open");
   navDrawer.setAttribute("aria-hidden", "false");
@@ -131,7 +194,11 @@ function renderMovies(list, append = false) {
   }
 
   if (!list.length && !append) {
-    moviesGridEl.innerHTML = `<p style="color: var(--text-muted);">Фільмів не знайдено.</p>`;
+    const emptyText =
+      state.section === "watchlist"
+        ? "У твоєму списку поки немає фільмів. Додай фільм із каталогу, щоб ставити таймер перегляду."
+        : "Фільмів не знайдено.";
+    moviesGridEl.innerHTML = `<p style="color: var(--text-muted);">${emptyText}</p>`;
     resultsCountEl.textContent = "0";
     updateLoadMoreUi();
     return;
@@ -161,7 +228,7 @@ function renderMovies(list, append = false) {
   });
 
   moviesGridEl.appendChild(fragment);
-  resultsCountEl.textContent = `${state.movies.length} шт.`;
+  resultsCountEl.textContent = `${list.length} шт.`;
   updateLoadMoreUi();
 }
 
@@ -195,7 +262,9 @@ async function loadCatalog({ reset = false } = {}) {
       : SECTION_TITLES.watchlist;
 
     const filtered = state.query.trim()
-      ? state.movies.filter((m) => m.title.toLowerCase().includes(state.query.trim().toLowerCase()))
+      ? state.movies.filter((m) =>
+          m.title.toLowerCase().includes(state.query.trim().toLowerCase())
+        )
       : state.movies;
 
     renderMovies(filtered, false);
@@ -244,6 +313,10 @@ async function loadCatalog({ reset = false } = {}) {
 // --- Модальне вікно ---
 function openMovieModal(movie) {
   const inList = isInWatchlist(movie.id);
+  const showRemindButton = state.section === "watchlist" || inList;
+  const isCountingDownForThisMovie =
+    state.activeReminderMovieId === movie.id && state.reminderCountdown !== null;
+
   modalBodyEl.innerHTML = `
     <img class="modal-poster" src="${getPosterUrl(movie.poster_path)}" alt="${escapeHtml(movie.title)}" />
     <h2 style="margin: 0 0 8px;">${escapeHtml(movie.title)}</h2>
@@ -252,10 +325,22 @@ function openMovieModal(movie) {
     </p>
     <p style="margin: 0; line-height: 1.5;">${escapeHtml(movie.overview || "Опис відсутній.")}</p>
     <div class="modal-actions">
-      <button id="toggleWatchlistModalBtn" class="load-more-btn" type="button">
+      <button id="toggleWatchlistModalBtn" class="ghost-btn" type="button">
         ${inList ? "Прибрати зі списку" : "Додати до списку"}
       </button>
+      ${
+        showRemindButton
+          ? `<button id="remindWatchBtn" class="load-more-btn" type="button">
+               ${
+                 isCountingDownForThisMovie
+                   ? `Нагадування через ${state.reminderCountdown} сек...`
+                   : "Нагадати переглянути (10 сек)"
+               }
+             </button>`
+          : ""
+      }
     </div>
+    <p id="reminderStatusText" style="margin: 10px 0 0; font-size: 0.9rem; color: var(--text-muted);"></p>
   `;
   movieModal.hidden = false;
 
@@ -263,6 +348,41 @@ function openMovieModal(movie) {
     await toggleWatchlist(movie);
     openMovieModal(movie);
   });
+
+  const remindBtn = document.getElementById("remindWatchBtn");
+  const statusTextEl = document.getElementById("reminderStatusText");
+
+  if (remindBtn) {
+    remindBtn.addEventListener("click", async () => {
+      remindBtn.disabled = true;
+      const result = await scheduleWatchReminder(movie, 10, (secLeft) => {
+        const currentBtn = document.getElementById("remindWatchBtn");
+        const currentStatus = document.getElementById("reminderStatusText");
+        if (!currentBtn) return;
+
+        if (secLeft > 0) {
+          currentBtn.disabled = true;
+          currentBtn.textContent = `Нагадування через ${secLeft} сек...`;
+          if (currentStatus) {
+            currentStatus.textContent = `Таймер активний: залишилось ${secLeft} сек.`;
+          }
+        } else {
+          currentBtn.disabled = false;
+          currentBtn.textContent = "Нагадати переглянути (10 сек)";
+          if (currentStatus) {
+            currentStatus.textContent = "Сповіщення відправлено!";
+          }
+        }
+      });
+
+      if (statusTextEl) {
+        statusTextEl.textContent = result.message;
+      }
+      if (!result.ok) {
+        remindBtn.disabled = false;
+      }
+    });
+  }
 }
 
 function closeMovieModal() {
