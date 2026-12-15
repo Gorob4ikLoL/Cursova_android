@@ -46,6 +46,7 @@ movie-library-app/
 ├── package.json              # Залежності та скрипти npm
 ├── vite.config.js            # Конфігурація збирача Vite
 └── README.md                 # Документація проєкту
+```
 
 ## Запуск проекту:
 git clone [https://github.com/](https://github.com/)<username>/movie-library-app.git
