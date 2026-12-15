@@ -19,7 +19,7 @@
 - **Середовище збірки та тестування:** Node.js (LTS), npm, Android Studio, Android Emulator, Git / GitHub, Prettier
 
 ## Структура проєкту
-
+```text
 movie-library-app/
 ├── android/                  # Нативний проєкт Android (Gradle, MainActivity, ресурси)
 │   ├── app/                  # Основний модуль Android-застосунку
